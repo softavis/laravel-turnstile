@@ -20,11 +20,10 @@ Validate a [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/) 
 
 Enable PHP cURL, filter and JSON. Composer installs Guzzle, PSR-7 factories and the verification core. No JavaScript build is required for Blade or server validation.
 
-Before the first stable release, use the following commands in a development application once the package is on `develop`. Commit the application's `composer.lock` to pin the revision you tested.
+Install the Laravel package with Composer. It requires `softavis/turnstile:^2.0` for failure classification and redacted exception traces.
 
 ```sh
-composer config repositories.turnstile vcs https://github.com/softavis/laravel-turnstile
-composer require softavis/laravel-turnstile:dev-develop
+composer require softavis/laravel-turnstile:^1.0
 ```
 
 Laravel discovers `Softavis\LaravelTurnstile\TurnstileServiceProvider` automatically. If discovery is disabled, register that class in `bootstrap/providers.php`. Optionally publish the [configuration](config/turnstile.php).
@@ -121,6 +120,7 @@ Validator::make($input, ['proof' => [new Turnstile()]])->validate();
 Inject `Softavis\Turnstile\TurnstileVerifier` into a controller or service. For a manually checked token, handle rejection before performing any side effects. Do this once per submission.
 
 ```php
+use Softavis\LaravelTurnstile\Exception\VerificationUnavailable;
 use Softavis\Turnstile\TurnstileVerifier;
 use Softavis\Turnstile\VerificationRequest;
 use Illuminate\Validation\ValidationException;
@@ -132,6 +132,11 @@ public function check(TurnstileVerifier $verifier, string $token): void
         expectedAction: 'login',
         expectedHostnames: ['example.com'],
     ));
+
+    $category = $result->failureCategory();
+    if ($category !== null && $result->isOperationalFailure()) {
+        throw new VerificationUnavailable($category);
+    }
 
     if (! $result->isAccepted()) {
         throw ValidationException::withMessages(['proof' => __('Verification failed.')]);
@@ -145,17 +150,16 @@ The default binding applies the global hostname policy to direct calls. For dire
 
 Invalid, expired, duplicate, oversized and mismatched tokens produce validation failures. DNS errors, timeouts, unsuccessful HTTP statuses and malformed responses throw a `Softavis\Turnstile\Exception\TurnstileException`. Configuration mistakes throw separate exceptions. The package registers no exception handler.
 
-### Provider errors in softavis/turnstile 1.0.0
+### Provider errors in core 2.x
 
-For a well-formed HTTP 2xx response with `success: false`, the core returns a `VerificationResult` with `isAccepted() === false` and `RejectionReason::CloudflareRejected`. It preserves the provider codes in `errorCodes()`. This applies to all three cases below.
+The validation rule throws `Softavis\LaravelTurnstile\Exception\VerificationUnavailable` for an operational failure reported in a valid Siteverify response. This extends `TurnstileException` and exposes a bounded `$category` for diagnostics.
 
-| [Cloudflare code](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/#error-codes-reference) | Meaning |
-| --- | --- |
-| `invalid-input-secret` | Cloudflare considers the supplied secret invalid or expired. |
-| `missing-input-secret` | Cloudflare did not receive the secret parameter. |
-| `internal-error` | Cloudflare encountered an internal error. |
+| Cloudflare codes | Failure category | Application response |
+| --- | --- | --- |
+| `invalid-input-secret`, `missing-input-secret`, `bad-request` | `ConfigurationError` | Check server credentials and request settings. |
+| `internal-error` | `ProviderError` | Offer a later attempt with a fresh token. |
 
-The Laravel rule reports a validation failure for each case. These codes alone do not throw a `TurnstileException` or trigger the renderer below. A missing or blank **local** secret fails earlier with an `InvalidArgumentException` when resolving the default verifier, before any HTTP request.
+Unknown failures and token rejections fail validation. A missing local secret raises `InvalidArgumentException` before the HTTP request. Direct verifier calls return the core result so the application can check its category as shown above. Only `isAccepted()` authorizes the operation.
 
 ### Laravel and Inertia
 
@@ -237,7 +241,7 @@ $rejected = new FakeVerifier(new VerificationResult(false));
 $unavailable = new FakeVerifier(new TransportException());
 ```
 
-The fake counts attempts without retaining requests. It returns the supplied outcome regardless of metadata. Use a mocked PSR-18 client with the real core for policy tests. For manual staging checks use [Cloudflare test keys](https://developers.cloudflare.com/turnstile/troubleshooting/testing/) as a matching pair in isolation. Dummy metadata may differ from production expectations. Never deploy dummy keys to production.
+The fake counts attempts without retaining requests. It returns the supplied outcome regardless of metadata. Use a mocked PSR-18 client with the real core for policy tests. For manual staging checks use [Cloudflare test keys](https://developers.cloudflare.com/turnstile/troubleshooting/testing/) as a matching pair in isolation. Successful test responses use `example.com` and omit `action` and `cdata`. Use synthetic responses for your own hostname and action checks. Never deploy dummy keys to production.
 
 ## Security and operations
 

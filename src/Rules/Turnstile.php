@@ -7,6 +7,7 @@ namespace Softavis\LaravelTurnstile\Rules;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use InvalidArgumentException;
+use Softavis\LaravelTurnstile\Exception\VerificationUnavailable;
 use Softavis\LaravelTurnstile\Settings;
 use Softavis\Turnstile\TurnstileVerifier;
 use Softavis\Turnstile\VerificationRequest;
@@ -78,13 +79,21 @@ final class Turnstile implements ValidationRule
                 expectedHostnames: $hosts,
             );
         } catch (InvalidArgumentException) {
-            // The constructor trace in core 1.x may contain the raw response token.
+            // Keep the request constructor and its arguments out of the reported trace.
             throw new InvalidArgumentException('Invalid Turnstile verification options.');
         }
 
         $verifier = $this->verifier ?? app(TurnstileVerifier::class);
-        if (! $verifier->verify($request)->isAccepted()) {
-            $fail('turnstile::validation.failed')->translate();
+        $result = $verifier->verify($request);
+        if ($result->isAccepted()) {
+            return;
         }
+
+        $category = $result->failureCategory();
+        if ($category !== null && $result->isOperationalFailure()) {
+            throw new VerificationUnavailable($category);
+        }
+
+        $fail('turnstile::validation.failed')->translate();
     }
 }
