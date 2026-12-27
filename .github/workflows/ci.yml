@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    # Same-repository branches already run on push.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    name: PHP ${{ matrix.php }} / Laravel ${{ matrix.laravel }} / ${{ matrix.dependencies }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.2', '8.3', '8.4', '8.5']
+        laravel: ['12', '13']
+        dependencies: [current]
+        exclude:
+          - php: '8.2'
+            laravel: '13'
+        include:
+          - php: '8.2'
+            laravel: '12'
+            dependencies: lowest
+    env:
+      QUALITY: ${{ matrix.php == '8.5' && matrix.laravel == '13' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: curl, mbstring, dom, sqlite3
+          coverage: ${{ env.QUALITY == 'true' && 'xdebug' || 'none' }}
+          tools: composer:v2
+      - id: composer
+        run: echo "cache=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.composer.outputs.cache }}
+          key: composer-${{ matrix.php }}-${{ matrix.laravel }}-${{ matrix.dependencies }}-${{ hashFiles('composer.json') }}
+      - if: env.QUALITY == 'true'
+        run: composer validate --strict
+      - name: Resolve Testbench for the selected Laravel version
+        run: |
+          composer update --no-interaction --prefer-dist \
+            --with "orchestra/testbench:^${{ matrix.laravel == '12' && '10' || '11' }}" \
+            ${{ matrix.dependencies == 'lowest' && '--prefer-lowest' || '' }}
+          composer show laravel/framework
+      - if: env.QUALITY != 'true'
+        run: composer test
+      - if: env.QUALITY == 'true'
+        run: |
+          composer audit
+          composer style
+          composer analyse
+          XDEBUG_MODE=coverage composer coverage
+      - name: Install as a production dependency and exercise cached configuration
+        if: matrix.php == '8.5'
+        run: |
+          composer create-project --no-interaction --no-install --no-scripts laravel/laravel "$RUNNER_TEMP/consumer" "^${{ matrix.laravel }}"
+          cd "$RUNNER_TEMP/consumer"
+          composer config repositories.local path "$GITHUB_WORKSPACE"
+          composer require softavis/laravel-turnstile:@dev --no-update
+          composer update --no-interaction --no-dev --prefer-dist
+          bash "$GITHUB_WORKSPACE/tests/consumer/check.sh"
