@@ -6,6 +6,7 @@ namespace Softavis\LaravelTurnstile\Rules;
 
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
+use InvalidArgumentException;
 use Softavis\LaravelTurnstile\Settings;
 use Softavis\Turnstile\TurnstileVerifier;
 use Softavis\Turnstile\VerificationRequest;
@@ -66,12 +67,20 @@ final class Turnstile implements ValidationRule
         }
 
         $forward = $this->forwardIp ?? Settings::flag('forward_ip');
-        $request = new VerificationRequest(
-            response: $value,
-            remoteIp: $forward ? request()->ip() : null,
-            expectedAction: $this->action,
-            expectedHostnames: Settings::hosts($this->hosts),
-        );
+        $hosts = Settings::hosts($this->hosts);
+        $remoteIp = $forward ? request()->ip() : null;
+
+        try {
+            $request = new VerificationRequest(
+                response: $value,
+                remoteIp: $remoteIp,
+                expectedAction: $this->action,
+                expectedHostnames: $hosts,
+            );
+        } catch (InvalidArgumentException) {
+            // The constructor trace in core 1.x may contain the raw response token.
+            throw new InvalidArgumentException('Invalid Turnstile verification options.');
+        }
 
         $verifier = $this->verifier ?? app(TurnstileVerifier::class);
         if (! $verifier->verify($request)->isAccepted()) {
