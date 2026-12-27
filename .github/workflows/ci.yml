@@ -66,6 +66,13 @@ jobs:
           composer style
           composer analyse
           XDEBUG_MODE=coverage composer coverage
+      - name: Verify the Composer archive against tracked runtime files
+        if: env.QUALITY == 'true'
+        run: |
+          composer archive --format=zip --dir="$RUNNER_TEMP" --file=turnstile
+          git ls-files LICENSE README.md composer.json config lang resources src | sort > "$RUNNER_TEMP/expected"
+          unzip -Z1 "$RUNNER_TEMP/turnstile.zip" | sort > "$RUNNER_TEMP/actual"
+          diff -u "$RUNNER_TEMP/expected" "$RUNNER_TEMP/actual"
       - name: Install as a production dependency and exercise cached configuration
         if: matrix.php == '8.5'
         run: |

@@ -8,3 +8,11 @@
 /phpunit.xml.dist export-ignore
 /pint.json export-ignore
 /examples export-ignore
+/vendor export-ignore
+/build export-ignore
+/.phpunit.cache export-ignore
+/composer.lock export-ignore
+/.env* export-ignore
+/auth.json export-ignore
+/phpunit.xml export-ignore
+/phpstan.neon export-ignore
