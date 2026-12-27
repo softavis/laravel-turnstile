@@ -44,6 +44,8 @@ final class TurnstileServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        $this->loadTranslationsFrom(__DIR__.'/../lang', 'turnstile');
+
         if ($this->app->runningInConsole()) {
             $this->publishes([self::CONFIG => config_path('turnstile.php')], 'turnstile-config');
         }
