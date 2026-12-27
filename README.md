@@ -2,7 +2,7 @@
 
 ![PHP](https://img.shields.io/badge/PHP-8.2%E2%80%938.5-777bb4)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![CI](https://github.com/softavis/laravel-turnstile/actions/workflows/ci.yml/badge.svg?branch=feature%2Finitial-laravel-integration)](https://github.com/softavis/laravel-turnstile/actions/workflows/ci.yml)
+[![CI](https://github.com/softavis/laravel-turnstile/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/softavis/laravel-turnstile/actions/workflows/ci.yml?query=branch%3Adevelop)
 
 Validate a [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/) token in a Laravel request. The optional Blade component displays the widget. Only a server-side check can authorize continuing with the protected operation.
 
@@ -17,11 +17,11 @@ Validate a [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/) 
 
 Enable PHP cURL, filter and JSON. Composer installs Guzzle, PSR-7 factories and the verification core. No JavaScript build is required for Blade or server validation.
 
-This package is under review. To try the branch before a stable release, use a VCS repository in a development application.
+Before the first stable release, use the following commands in a development application once the package is on `develop`. Commit the application's `composer.lock` to pin the revision you tested.
 
 ```sh
 composer config repositories.turnstile vcs https://github.com/softavis/laravel-turnstile
-composer require softavis/laravel-turnstile:dev-feature/initial-laravel-integration
+composer require softavis/laravel-turnstile:dev-develop
 ```
 
 Laravel discovers `Softavis\LaravelTurnstile\TurnstileServiceProvider` automatically. If discovery is disabled, register that class in `bootstrap/providers.php`. Optionally publish the [configuration](config/turnstile.php).
@@ -142,21 +142,53 @@ The default binding applies the global hostname policy to direct calls. For dire
 
 Invalid, expired, duplicate, oversized and mismatched tokens produce validation failures. DNS errors, timeouts, unsuccessful HTTP statuses and malformed responses throw a `Softavis\Turnstile\Exception\TurnstileException`. Configuration mistakes throw separate exceptions. The package registers no exception handler.
 
-Core 1.0 treats every well-formed `success: false` as rejection. This includes provider error codes for invalid secrets and internal errors. A rejection alone cannot distinguish those cases. Verify credentials during rollout and investigate sustained rejection rates.
+### Provider errors in softavis/turnstile 1.0.0
 
-An application can register a renderer inside `withExceptions` in `bootstrap/app.php`. Adjust the response format for your clients.
+For a well-formed HTTP 2xx response with `success: false`, the core returns a `VerificationResult` with `isAccepted() === false` and `RejectionReason::CloudflareRejected`. It preserves the provider codes in `errorCodes()`. This applies to all three cases below.
+
+| [Cloudflare code](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/#error-codes-reference) | Meaning |
+| --- | --- |
+| `invalid-input-secret` | Cloudflare considers the supplied secret invalid or expired. |
+| `missing-input-secret` | Cloudflare did not receive the secret parameter. |
+| `internal-error` | Cloudflare encountered an internal error. |
+
+The Laravel rule reports a validation failure for each case. These codes alone do not throw a `TurnstileException` or trigger the renderer below. A missing or blank **local** secret fails earlier with an `InvalidArgumentException` when resolving the default verifier, before any HTTP request.
+
+### Laravel and Inertia
+
+In `bootstrap/app.php`, add the imports and configure the exception renderer on the application builder. This example uses the web session, a POST route named `register.store` and a GET route named `register` that renders the form. It also covers exceptions thrown during Form Request validation.
 
 ```php
 use Illuminate\Foundation\Configuration\Exceptions;
+use Illuminate\Http\Request;
 use Softavis\Turnstile\Exception\TurnstileException;
 
 ->withExceptions(function (Exceptions $exceptions): void {
     $exceptions->dontFlash(['cf-turnstile-response', 'proof']);
-    $exceptions->render(function (TurnstileException $e) {
-        return response()->json(['message' => 'Verification temporarily unavailable.'], 503);
+    $exceptions->render(function (TurnstileException $e, Request $request) {
+        $message = __('Verification is temporarily unavailable. Please try again in a moment.');
+
+        if ($request->hasHeader('X-Inertia') && $request->routeIs('register.store')) {
+            return to_route('register', [], 303)
+                ->withErrors(['verificationUnavailable' => $message]);
+        }
+
+        return response()->json(['message' => $message], 503);
     });
 })
 ```
+
+The [303 redirect](https://inertiajs.com/redirects) returns to the form with only a safe message. The dedicated form-level error key keeps the outage separate from token errors and triggers [Inertia's error callback](https://inertiajs.com/validation). Avoid `withInput()` and keep exception details out of page props.
+
+Add this alert inside the form in [Register.vue](examples/Register.vue).
+
+```vue
+<p v-if="$page.props.errors.verificationUnavailable" role="alert">
+    {{ $page.props.errors.verificationUnavailable }}
+</p>
+```
+
+The example's `onFinish: reset` clears the submitted token and resets the widget. Once the widget supplies a fresh token, the user can press **Register** again. Never replay the original POST automatically.
 
 ## Blade widgets
 
