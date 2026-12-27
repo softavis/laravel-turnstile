@@ -1,4 +1,4 @@
-# Softavis Turnstile for Laravel
+# softavis/laravel-turnstile
 
 [![Latest stable version](https://img.shields.io/packagist/v/softavis/laravel-turnstile?style=flat-square)](https://packagist.org/packages/softavis/laravel-turnstile)
 [![CI](https://img.shields.io/github/actions/workflow/status/softavis/laravel-turnstile/ci.yml?branch=master&label=CI&style=flat-square)](https://github.com/softavis/laravel-turnstile/actions/workflows/ci.yml)
