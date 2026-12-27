@@ -8,6 +8,7 @@ use GuzzleHttp\Client;
 use GuzzleHttp\Handler\CurlHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Psr7\HttpFactory;
+use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
 use Psr\Http\Client\ClientInterface;
 use Softavis\Turnstile\HttpTurnstileVerifier;
@@ -45,6 +46,8 @@ final class TurnstileServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->loadTranslationsFrom(__DIR__.'/../lang', 'turnstile');
+        $this->loadViewsFrom(__DIR__.'/../resources/views', 'turnstile');
+        Blade::component(Widget::class, 'turnstile');
 
         if ($this->app->runningInConsole()) {
             $this->publishes([self::CONFIG => config_path('turnstile.php')], 'turnstile-config');
