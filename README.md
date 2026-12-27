@@ -1,8 +1,11 @@
 # Softavis Turnstile for Laravel
 
-![PHP](https://img.shields.io/badge/PHP-8.2%E2%80%938.5-777bb4)
-[![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![CI](https://github.com/softavis/laravel-turnstile/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/softavis/laravel-turnstile/actions/workflows/ci.yml?query=branch%3Adevelop)
+[![Latest stable version](https://img.shields.io/packagist/v/softavis/laravel-turnstile?style=flat-square)](https://packagist.org/packages/softavis/laravel-turnstile)
+[![CI](https://img.shields.io/github/actions/workflow/status/softavis/laravel-turnstile/ci.yml?branch=master&label=CI&style=flat-square)](https://github.com/softavis/laravel-turnstile/actions/workflows/ci.yml)
+[![Total downloads](https://img.shields.io/packagist/dt/softavis/laravel-turnstile?style=flat-square)](https://packagist.org/packages/softavis/laravel-turnstile/stats)
+[![PHP](https://img.shields.io/packagist/php-v/softavis/laravel-turnstile?style=flat-square)](composer.json)
+[![Laravel](https://img.shields.io/badge/Laravel-12%20%7C%2013-informational?style=flat-square)](#requirements-and-installation)
+[![License](https://img.shields.io/packagist/l/softavis/laravel-turnstile?style=flat-square)](LICENSE)
 
 Validate a [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/) token in a Laravel request. The optional Blade component displays the widget. Only a server-side check can authorize continuing with the protected operation.
 
