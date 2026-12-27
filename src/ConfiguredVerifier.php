@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Softavis\LaravelTurnstile;
 
 use LogicException;
+use Softavis\Turnstile\Exception\HttpStatusException;
 use Softavis\Turnstile\Exception\ResponseException;
 use Softavis\Turnstile\Exception\TransportException;
 use Softavis\Turnstile\HttpTurnstileVerifier;
@@ -31,6 +32,9 @@ final readonly class ConfiguredVerifier implements TurnstileVerifier
                 expectedAction: $request->expectedAction,
                 expectedHostnames: Settings::hosts($request->expectedHostnames),
             ));
+        } catch (HttpStatusException $exception) {
+            // Drop the core trace, which can retain verification arguments.
+            throw new HttpStatusException($exception->statusCode());
         } catch (TransportException) {
             // Previous client exceptions may retain the entire HTTP request.
             throw new TransportException;

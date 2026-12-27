@@ -114,6 +114,23 @@ final class VerificationTest extends TestCase
         }
     }
 
+    public function test_http_status_is_preserved_without_exposing_core_request_arguments(): void
+    {
+        $this->http->append(new Response(503, [], 'private-body'));
+        $verifier = app(TurnstileVerifier::class);
+        $previous = ini_set('zend.exception_ignore_args', '0');
+        try {
+            $verifier->verify(new VerificationRequest('private-token'));
+            self::fail('Expected HTTP failure.');
+        } catch (HttpStatusException $e) {
+            self::assertSame(503, $e->statusCode());
+            self::assertNull($e->getPrevious());
+            self::assertInstanceOf(\SensitiveParameterValue::class, $e->getTrace()[0]['args'][0]);
+        } finally {
+            ini_set('zend.exception_ignore_args', (string) $previous);
+        }
+    }
+
     public static function invalidSettings(): iterable
     {
         yield ['secret', null];
