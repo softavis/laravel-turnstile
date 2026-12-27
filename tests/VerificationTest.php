@@ -13,11 +13,13 @@ use Illuminate\Support\Facades\Validator;
 use InvalidArgumentException;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Softavis\LaravelTurnstile\Exception\VerificationUnavailable;
 use Softavis\LaravelTurnstile\Rules\Turnstile;
 use Softavis\Turnstile\Exception\HttpStatusException;
 use Softavis\Turnstile\Exception\ResponseException;
 use Softavis\Turnstile\Exception\TransportException;
 use Softavis\Turnstile\Exception\TurnstileException;
+use Softavis\Turnstile\FailureCategory;
 use Softavis\Turnstile\TurnstileVerifier;
 use Softavis\Turnstile\VerificationRequest;
 
@@ -46,6 +48,8 @@ final class VerificationTest extends TestCase
         yield 'missing action' => [['success' => true, 'hostname' => 'b.example'], false];
         yield 'wrong action' => [['success' => true, 'hostname' => 'b.example', 'action' => 'Login'], false];
         yield 'expired or duplicate' => [['success' => false, 'error-codes' => ['timeout-or-duplicate']], false];
+        yield 'unknown error' => [['success' => false, 'error-codes' => ['future-code']], false];
+        yield 'no details' => [['success' => false], false];
         yield 'invalid' => [['success' => false, 'error-codes' => ['invalid-input-response']], false];
     }
 
@@ -128,6 +132,31 @@ final class VerificationTest extends TestCase
             self::assertInstanceOf(\SensitiveParameterValue::class, $e->getTrace()[0]['args'][0]);
         } finally {
             ini_set('zend.exception_ignore_args', (string) $previous);
+        }
+    }
+
+    public static function providerFailures(): iterable
+    {
+        yield 'secret' => [['invalid-input-secret'], FailureCategory::ConfigurationError];
+        yield 'missing secret' => [['missing-input-secret'], FailureCategory::ConfigurationError];
+        yield 'bad request' => [['bad-request'], FailureCategory::ConfigurationError];
+        yield 'provider' => [['internal-error'], FailureCategory::ProviderError];
+        yield 'mixed' => [['timeout-or-duplicate', 'internal-error', 'private-code'], FailureCategory::ProviderError];
+    }
+
+    #[DataProvider('providerFailures')]
+    public function test_rule_surfaces_operational_results_once(array $codes, FailureCategory $category): void
+    {
+        $body = json_encode(['success' => false, 'error-codes' => $codes], JSON_THROW_ON_ERROR);
+        $this->http->append(new Response(200, [], $body));
+        try {
+            $this->passes(new Turnstile);
+            self::fail('Expected an operational failure.');
+        } catch (VerificationUnavailable $e) {
+            self::assertSame($category, $e->category);
+            self::assertNull($e->getPrevious());
+            self::assertStringNotContainsString('private-', $e->getMessage());
+            self::assertCount(0, $this->http);
         }
     }
 
