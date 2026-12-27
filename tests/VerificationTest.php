@@ -158,4 +158,21 @@ final class VerificationTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $this->passes(Turnstile::make()->action(''));
     }
+
+    public function test_invalid_action_does_not_expose_the_response_token(): void
+    {
+        $previous = ini_set('zend.exception_ignore_args', '0');
+        try {
+            Turnstile::make()->action('')->validate('proof', 'private-token', static fn () => null);
+            self::fail('Expected invalid configuration.');
+        } catch (InvalidArgumentException $e) {
+            self::assertNull($e->getPrevious());
+            self::assertInstanceOf(\SensitiveParameterValue::class, $e->getTrace()[0]['args'][1]);
+            self::assertStringNotContainsString('private-token', print_r($e, true));
+            self::assertStringNotContainsString('private-token', (string) $e);
+            self::assertNull($this->http->getLastRequest());
+        } finally {
+            ini_set('zend.exception_ignore_args', (string) $previous);
+        }
+    }
 }
