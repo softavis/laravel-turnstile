@@ -31,6 +31,11 @@ if (! $app->configurationIsCached() || ! $app->bound(TurnstileVerifier::class)
     throw new RuntimeException('Discovery, publishing or cached Blade configuration failed.');
 }
 
+config(['turnstile.secret' => 'synthetic-secret']);
+if (! ($app->make(TurnstileVerifier::class) instanceof TurnstileVerifier)) {
+    throw new RuntimeException('Could not resolve the default verifier.');
+}
+
 $app['request']->merge(['proof' => 'synthetic']);
 foreach ([new VerificationResult(true), new VerificationResult(false), new TransportException] as $index => $outcome) {
     $app->instance(TurnstileVerifier::class, $fake = new FakeVerifier($outcome));
