@@ -1,0 +1,94 @@
+name: Publish laravel-turnstile 1.1.0
+on:
+  push:
+    branches: ['release/publish-1.1.0']
+permissions: {}
+jobs:
+  compatibility:
+    if: github.repository == 'softavis/laravel-turnstile' && github.event.created && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 2942332feede299414f73f56e96a1f8dfd048249
+          persist-credentials: false
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a
+        with:
+          php-version: '8.5'
+          extensions: curl, mbstring, dom, sqlite3
+          coverage: none
+          tools: composer:v2
+      - name: Check an existing Laravel 13 consumer with locked HTTP dependencies
+        run: |
+          set -euo pipefail
+          composer create-project --no-interaction --no-install --no-scripts laravel/laravel "$RUNNER_TEMP/consumer" "^13"
+          cd "$RUNNER_TEMP/consumer"
+          composer config repositories.local path "$GITHUB_WORKSPACE"
+          composer require --no-update laravel/framework:13.47.0 guzzlehttp/guzzle:8.8.1 guzzlehttp/promises:3.2.0 guzzlehttp/psr7:3.6.2
+          composer update --no-dev --no-interaction --prefer-dist
+          composer require softavis/laravel-turnstile:@dev --no-update
+          composer update softavis/laravel-turnstile --no-dev --no-interaction --prefer-dist
+          composer show guzzlehttp/guzzle
+          composer show guzzlehttp/psr7
+          composer show guzzlehttp/promises
+          bash "$GITHUB_WORKSPACE/tests/consumer/check.sh"
+  publish:
+    needs: compatibility
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: write
+    steps:
+      - name: Publish the tested master commit once
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo='softavis/laravel-turnstile'
+          sha='2942332feede299414f73f56e96a1f8dfd048249'
+          tag='1.1.0'
+          test "$(gh api "repos/$repo/git/ref/heads/master" --jq .object.sha)" = "$sha"
+          test "$(gh api "repos/$repo/git/matching-refs/tags/$tag" --jq 'length')" = 0
+          gh release create "$tag" --repo "$repo" --target "$sha" --title "$tag" --notes-file - <<'NOTES'
+          Laravel 13 apps can now use Guzzle 8 without downgrading their HTTP stack. Guzzle 7 remains supported on Laravel 12 and 13.
+
+          - Support `guzzlehttp/guzzle` `^7.9 || ^8.0` and `guzzlehttp/psr7` `^2.7 || ^3.0`.
+          - Exercise both HTTP stacks on Laravel 13, including production-only installations with cached configuration.
+          - Keep the existing validation API, configuration and `softavis/turnstile:^2.0` requirement.
+
+          ```sh
+          composer require softavis/laravel-turnstile:^1.1
+          ```
+
+          [Changes since 1.0.0](https://github.com/softavis/laravel-turnstile/compare/1.0.0...1.1.0) · [Integration guide](https://github.com/softavis/laravel-turnstile/blob/1.1.0/README.md)
+          NOTES
+          test "$(gh api "repos/$repo/git/ref/tags/$tag" --jq .object.sha)" = "$sha"
+  verify-packagist:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    permissions: {}
+    steps:
+      - name: Confirm stable package versions and source commits on Packagist
+        shell: bash
+        run: |
+          set -euo pipefail
+          verify_package() {
+            local name="$1" version="$2" sha="$3"
+            for attempt in {1..28}
+            do
+              if curl --silent --show-error --fail --max-time 10 "https://repo.packagist.org/p2/softavis/$name.json" |
+                jq -e --arg package "softavis/$name" --arg version "$version" --arg sha "$sha" '.packages[$package][] | select(.version == $version and .source.reference == $sha)' >/dev/null
+              then
+                echo "Packagist verified softavis/$name $version $sha"
+                return 0
+              fi
+              sleep 10
+            done
+            return 1
+          }
+          verify_package laravel-turnstile 1.1.0 2942332feede299414f73f56e96a1f8dfd048249
