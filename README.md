@@ -20,6 +20,8 @@ Validate a [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/) 
 
 Enable PHP cURL, filter and JSON. Composer installs Guzzle, PSR-7 factories and the verification core. No JavaScript build is required for Blade or server validation.
 
+Starting with version 1.1, the package supports `guzzlehttp/guzzle` `^7.9 || ^8.0` and `guzzlehttp/psr7` `^2.7 || ^3.0`. Laravel 12 uses Guzzle 7. Laravel 13 applications can keep either supported Guzzle major.
+
 Install the Laravel package with Composer. It requires `softavis/turnstile:^2.0` for failure classification and redacted exception traces.
 
 ```sh
@@ -260,7 +262,7 @@ The fake counts attempts without retaining requests. It returns the supplied out
 
 ## Development
 
-Run `make install` and `make check`. Individual targets are `test`, `analyse`, `style`, `format`, `validate` and `audit`. `make coverage` requires PCOV or Xdebug in coverage mode. CI exercises current dependencies, a lowest-dependency combination, and production-only Laravel consumers. Tests use synthetic responses.
+Run `make install` and `make check`. Individual targets are `test`, `analyse`, `style`, `format`, `validate` and `audit`. `make coverage` requires PCOV or Xdebug in coverage mode. CI exercises current dependencies, a lowest-dependency combination, and production-only Laravel consumers with Guzzle 7 and 8. Tests use synthetic responses.
 
 ## License
 
