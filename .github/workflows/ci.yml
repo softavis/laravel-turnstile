@@ -16,7 +16,7 @@ jobs:
   test:
     # Same-repository branches already run on push.
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
-    name: PHP ${{ matrix.php }} / Laravel ${{ matrix.laravel }} / ${{ matrix.dependencies }}
+    name: PHP ${{ matrix.php }} / Laravel ${{ matrix.laravel }} / Guzzle ${{ matrix.guzzle }} / ${{ matrix.dependencies }}
     runs-on: ubuntu-latest
     timeout-minutes: 12
     strategy:
@@ -24,15 +24,20 @@ jobs:
       matrix:
         php: ['8.2', '8.3', '8.4', '8.5']
         laravel: ['12', '13']
+        guzzle: ['^7.9', '^8.0']
         dependencies: [current]
         exclude:
           - php: '8.2'
             laravel: '13'
+          - laravel: '12'
+            guzzle: '^8.0'
         include:
           - php: '8.2'
             laravel: '12'
             dependencies: lowest
+            guzzle: '^7.9'
     env:
+      GUZZLE: ${{ matrix.guzzle }}
       QUALITY: ${{ matrix.php == '8.5' && matrix.laravel == '13' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -49,15 +54,18 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.composer.outputs.cache }}
-          key: composer-${{ matrix.php }}-${{ matrix.laravel }}-${{ matrix.dependencies }}-${{ hashFiles('composer.json') }}
+          key: composer-${{ matrix.php }}-${{ matrix.laravel }}-${{ matrix.guzzle }}-${{ matrix.dependencies }}-${{ hashFiles('composer.json') }}
       - if: env.QUALITY == 'true'
         run: composer validate --strict
       - name: Resolve Testbench for the selected Laravel version
         run: |
           composer update --no-interaction --prefer-dist \
+            --with "guzzlehttp/guzzle:$GUZZLE" \
             --with "orchestra/testbench:^${{ matrix.laravel == '12' && '10' || '11' }}" \
             ${{ matrix.dependencies == 'lowest' && '--prefer-lowest' || '' }}
           composer show laravel/framework
+          composer show guzzlehttp/guzzle
+          composer show guzzlehttp/psr7
       - if: env.QUALITY != 'true'
         run: composer test
       - if: env.QUALITY == 'true'
@@ -79,6 +87,6 @@ jobs:
           composer create-project --no-interaction --no-install --no-scripts laravel/laravel "$RUNNER_TEMP/consumer" "^${{ matrix.laravel }}"
           cd "$RUNNER_TEMP/consumer"
           composer config repositories.local path "$GITHUB_WORKSPACE"
-          composer require softavis/laravel-turnstile:@dev --no-update
+          composer require softavis/laravel-turnstile:@dev "guzzlehttp/guzzle:$GUZZLE" --no-update
           composer update --no-interaction --no-dev --prefer-dist
           bash "$GITHUB_WORKSPACE/tests/consumer/check.sh"
